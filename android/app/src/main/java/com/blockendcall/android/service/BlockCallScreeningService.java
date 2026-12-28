@@ -2,6 +2,7 @@ package com.blockendcall.android.service;
 
 import android.telecom.Call;
 import android.telecom.CallScreeningService;
+import android.net.Uri;
 import android.util.Log;
 
 import com.blockendcall.android.api.ApiClient;
@@ -12,6 +13,10 @@ import com.blockendcall.android.util.NotificationHelper;
 import com.blockendcall.android.util.SessionManager;
 
 import retrofit2.Response;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Intercepts incoming calls and silently rejects numbers confirmed as spam by the community.
@@ -20,6 +25,13 @@ import retrofit2.Response;
 public class BlockCallScreeningService extends CallScreeningService {
 
     private static final String TAG = "BlockCallScreening";
+    private static final ThreadPoolExecutor CHECK_EXECUTOR = new ThreadPoolExecutor(
+            2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16),
+            task -> {
+                Thread thread = new Thread(task, "blockendcall-call-check");
+                thread.setDaemon(true);
+                return thread;
+            }, new ThreadPoolExecutor.AbortPolicy());
 
     @Override
     public void onCreate() {
@@ -29,40 +41,46 @@ public class BlockCallScreeningService extends CallScreeningService {
 
     @Override
     public void onScreenCall(Call.Details callDetails) {
-        String incomingNumber = callDetails.getHandle().getSchemeSpecificPart();
+        if (callDetails == null) return;
+        Uri handle = callDetails.getHandle();
+        String incomingNumber = handle == null ? null : handle.getSchemeSpecificPart();
+        if (incomingNumber == null || incomingNumber.isBlank()) {
+            respondToCall(callDetails, buildAllowResponse());
+            return;
+        }
 
-        new Thread(() -> {
-            try {
-                SessionManager session = new SessionManager(getApplicationContext());
-                BlockedNumberApi api = ApiClient.getApi(session);
+        try {
+            CHECK_EXECUTOR.execute(() -> checkAndRespond(callDetails, incomingNumber));
+        } catch (RejectedExecutionException overloaded) {
+            Log.w(TAG, "Call check queue is full; allowing the call");
+            respondToCall(callDetails, buildAllowResponse());
+        }
+    }
 
-                Response<ApiResponse<NumberCheckResult>> response =
-                        api.checkNumber(incomingNumber).execute();
+    private void checkAndRespond(Call.Details callDetails, String incomingNumber) {
+        try {
+            SessionManager session = new SessionManager(getApplicationContext());
+            BlockedNumberApi api = ApiClient.getApi(session);
 
-                if (response.isSuccessful()
-                        && response.body() != null
-                        && response.body().isSuccess()) {
+            retrofit2.Call<ApiResponse<NumberCheckResult>> checkCall = api.checkNumber(incomingNumber);
+            checkCall.timeout().timeout(4, TimeUnit.SECONDS);
+            Response<ApiResponse<NumberCheckResult>> response = checkCall.execute();
 
-                    NumberCheckResult result = response.body().getData();
-
-                    if (result != null && result.isBlocked() && result.isConfirmed()) {
-                        Log.i(TAG, "Blocking confirmed spam: " + incomingNumber
-                                + " [" + result.getCategory() + ", score=" + result.getSpamScore() + "]");
-
-                        respondToCall(callDetails, buildRejectResponse());
-                        NotificationHelper.notifyBlockedCall(
-                                getApplicationContext(), incomingNumber, result.getCategory());
-                    } else {
-                        respondToCall(callDetails, buildAllowResponse());
-                    }
-                } else {
-                    respondToCall(callDetails, buildAllowResponse());
+            if (response.isSuccessful() && response.body() != null && response.body().isSuccess()) {
+                NumberCheckResult result = response.body().getData();
+                if (result != null && result.isBlocked() && result.isConfirmed()) {
+                    Log.i(TAG, "Blocking confirmed spam [" + result.getCategory()
+                            + ", score=" + result.getSpamScore() + "]");
+                    respondToCall(callDetails, buildRejectResponse());
+                    NotificationHelper.notifyBlockedCall(
+                            getApplicationContext(), incomingNumber, result.getCategory());
+                    return;
                 }
-            } catch (Exception e) {
-                Log.e(TAG, "Error checking number, allowing call: " + e.getMessage());
-                respondToCall(callDetails, buildAllowResponse());
             }
-        }).start();
+        } catch (Exception e) {
+            Log.w(TAG, "Call check failed; allowing the call");
+        }
+        respondToCall(callDetails, buildAllowResponse());
     }
 
     private CallResponse buildRejectResponse() {

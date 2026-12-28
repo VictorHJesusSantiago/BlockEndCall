@@ -70,29 +70,47 @@ public class AdminUsersActivity extends AppCompatActivity {
     }
 
     private void showUserDialog(AdminUser user) {
-        String[] options = {"Suspender Usuário", "Promover a Moderador", "Cancelar"};
+        String statusAction = user.isSuspended() ? "Reativar usuario" : "Suspender usuario";
+        boolean canPromote = !"ADMIN".equals(user.getRole());
+        String[] options = canPromote
+                ? new String[]{statusAction, "Promover a administrador", "Cancelar"}
+                : new String[]{statusAction, "Cancelar"};
         new AlertDialog.Builder(this)
                 .setTitle(user.getName())
                 .setItems(options, (d, which) -> {
                     if (which == 0) suspendUser(user);
-                    else if (which == 1) promoteUser(user);
+                    else if (which == 1 && canPromote) promoteUser(user);
                 })
                 .show();
     }
 
     private void suspendUser(AdminUser user) {
+        if (user.isSuspended()) {
+            Map<String, Long> body = Map.of("userId", user.getId());
+            ApiClient.getInstance(this).getApi().adminUnsuspendUser(body).enqueue(new Callback<ApiResponse<Void>>() {
+                @Override
+                public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> response) {
+                    showAdminResult(response, "Usuario reativado");
+                }
+                @Override
+                public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
+                    showAdminError();
+                }
+            });
+            return;
+        }
+
         Map<String, Object> body = new HashMap<>();
         body.put("userId", user.getId());
-        body.put("suspended", true);
+        body.put("suspend", true);
         ApiClient.getInstance(this).getApi().adminSuspendUser(body).enqueue(new Callback<ApiResponse<Void>>() {
             @Override
             public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> response) {
-                Toast.makeText(AdminUsersActivity.this, "Usuário suspenso", Toast.LENGTH_SHORT).show();
-                loadUsers();
+                showAdminResult(response, "Usuario suspenso");
             }
             @Override
             public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                Toast.makeText(AdminUsersActivity.this, "Sem conexão", Toast.LENGTH_SHORT).show();
+                showAdminError();
             }
         });
     }
@@ -100,20 +118,31 @@ public class AdminUsersActivity extends AppCompatActivity {
     private void promoteUser(AdminUser user) {
         Map<String, Object> body = new HashMap<>();
         body.put("userId", user.getId());
-        body.put("role", "MODERATOR");
+        body.put("newRole", "ADMIN");
         ApiClient.getInstance(this).getApi().adminPromoteUser(body).enqueue(new Callback<ApiResponse<Void>>() {
             @Override
             public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> response) {
-                Toast.makeText(AdminUsersActivity.this, "Usuário promovido", Toast.LENGTH_SHORT).show();
-                loadUsers();
+                showAdminResult(response, "Usuario promovido a administrador");
             }
             @Override
             public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                Toast.makeText(AdminUsersActivity.this, "Sem conexão", Toast.LENGTH_SHORT).show();
+                showAdminError();
             }
         });
     }
 
+    private void showAdminResult(Response<ApiResponse<Void>> response, String successMessage) {
+        if (response.isSuccessful() && response.body() != null && response.body().isSuccess()) {
+            Toast.makeText(this, successMessage, Toast.LENGTH_SHORT).show();
+            loadUsers();
+        } else {
+            Toast.makeText(this, "A operacao nao foi concluida", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showAdminError() {
+        Toast.makeText(this, "Falha de conexao com o servidor", Toast.LENGTH_SHORT).show();
+    }
     interface OnItemClick { void onClick(AdminUser u); }
 
     static class Adapter extends RecyclerView.Adapter<Adapter.VH> {
