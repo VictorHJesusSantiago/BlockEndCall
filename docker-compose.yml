@@ -1,19 +1,17 @@
-version: '3.9'
-
 services:
   postgres:
     image: postgres:16-alpine
     container_name: blockendcall-db
     environment:
-      POSTGRES_DB: blockendcall
-      POSTGRES_USER: blockendcall
-      POSTGRES_PASSWORD: blockendcall123
+      POSTGRES_DB: ${DB_NAME:-blockendcall}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER in .env}
+      POSTGRES_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U blockendcall"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,12 +20,14 @@ services:
     image: redis:7-alpine
     container_name: blockendcall-redis
     ports:
-      - "6379:6379"
-    command: redis-server --save 60 1 --loglevel warning
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    environment:
+      REDIS_PASS: ${REDIS_PASS:?Set REDIS_PASS in .env}
+    command: ["redis-server", "--requirepass", "${REDIS_PASS:?Set REDIS_PASS in .env}", "--save", "60", "1", "--loglevel", "warning"]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASS\" ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -39,13 +39,15 @@ services:
     container_name: blockendcall-api
     environment:
       SPRING_PROFILES_ACTIVE: docker
-      DB_USER: blockendcall
-      DB_PASS: blockendcall123
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-blockendcall}
+      DB_USER: ${DB_USER:?Set DB_USER in .env}
+      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      REDIS_PASS: ${REDIS_PASS:?Set REDIS_PASS in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:
-      - "8080:8080"
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
