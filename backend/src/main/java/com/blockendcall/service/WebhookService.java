@@ -5,6 +5,7 @@ import com.blockendcall.entity.Webhook;
 import com.blockendcall.event.NumberConfirmedEvent;
 import com.blockendcall.exception.ResourceNotFoundException;
 import com.blockendcall.repository.WebhookRepository;
+import com.blockendcall.security.PublicAddressDnsResolver;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -20,15 +21,12 @@ import org.springframework.web.client.RestTemplate;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -37,18 +35,10 @@ public class WebhookService {
 
     private static final String HMAC_ALGORITHM = "HmacSHA256";
 
-    private static final Set<String> PRIVATE_IP_PREFIXES = Set.of(
-            "10.", "127.", "0.", "169.254.",
-            "192.168.",
-            "172.16.", "172.17.", "172.18.", "172.19.",
-            "172.20.", "172.21.", "172.22.", "172.23.", "172.24.",
-            "172.25.", "172.26.", "172.27.", "172.28.", "172.29.",
-            "172.30.", "172.31."
-    );
-
     private final WebhookRepository webhookRepository;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
+    private final PublicAddressDnsResolver dnsResolver;
 
     public WebhookResponse register(String url, String secret) {
         validateWebhookUrl(url);
@@ -71,32 +61,26 @@ public class WebhookService {
     }
 
     /**
-     * Delivers a NUMBER_CONFIRMED webhook to all active subscribers.
-     *
-     * Runs AFTER the business transaction commits (AFTER_COMMIT phase) so consumers
-     * that call back our API always see the confirmed state in the database.
-     * Runs on the webhook thread pool so delivery latency cannot block the HTTP response.
+     * Delivers events after commit so consumers see the persisted confirmation.
+     * The configured HTTP client has finite timeouts and does not follow redirects.
      */
     @Async("webhookExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void notifyConfirmed(NumberConfirmedEvent event) {
         List<Webhook> active = webhookRepository.findAllByActiveTrue();
-        if (active.isEmpty()) {
-            return;
-        }
+        if (active.isEmpty()) return;
 
         Map<String, Object> payload = Map.of(
                 "event", "NUMBER_CONFIRMED",
                 "phoneNumber", event.phoneNumber(),
                 "category", event.category(),
-                "reportCount", event.reportCount()
-        );
+                "reportCount", event.reportCount());
 
         final String body;
         try {
             body = objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
-            log.error("Failed to serialize webhook payload for number {}", event.phoneNumber(), e);
+            log.error("Failed to serialize webhook payload", e);
             return;
         }
 
@@ -110,7 +94,7 @@ public class WebhookService {
                 HttpEntity<String> entity = new HttpEntity<>(body, headers);
                 restTemplate.postForEntity(webhook.getUrl(), entity, String.class);
             } catch (Exception e) {
-                log.warn("Webhook delivery failed for {}: {}", webhook.getUrl(), e.getMessage());
+                log.warn("Webhook delivery failed for id {}: {}", webhook.getId(), e.getMessage());
             }
         }
     }
@@ -137,33 +121,14 @@ public class WebhookService {
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
             throw new IllegalArgumentException("Webhook URL must use HTTPS");
         }
-
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException("Webhook URL must include a valid host");
         }
-
-        if (isPrivateIpLiteral(host)) {
-            throw new IllegalArgumentException("Webhook URL must not target private or loopback addresses");
+        if (uri.getRawUserInfo() != null || uri.getFragment() != null) {
+            throw new IllegalArgumentException("Webhook URL must not contain credentials or a fragment");
         }
 
-        try {
-            InetAddress addr = InetAddress.getByName(host);
-            if (addr.isLoopbackAddress() || addr.isLinkLocalAddress()
-                    || addr.isSiteLocalAddress() || addr.isAnyLocalAddress()) {
-                throw new IllegalArgumentException("Webhook URL must not target private or loopback addresses");
-            }
-        } catch (UnknownHostException e) {
-            throw new IllegalArgumentException("Webhook URL host cannot be resolved: " + host);
-        }
-    }
-
-    private boolean isPrivateIpLiteral(String host) {
-        for (String prefix : PRIVATE_IP_PREFIXES) {
-            if (host.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return "localhost".equalsIgnoreCase(host);
+        dnsResolver.validate(host);
     }
 }

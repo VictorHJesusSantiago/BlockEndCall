@@ -4,7 +4,6 @@ import com.blockendcall.dto.response.BlockedNumberResponse;
 import com.blockendcall.dto.response.EnhancedStatsResponse;
 import com.blockendcall.dto.response.LeaderboardEntry;
 import com.blockendcall.dto.response.StatsResponse;
-import com.blockendcall.entity.BlockedNumber;
 import com.blockendcall.entity.User;
 import com.blockendcall.repository.BlockedNumberRepository;
 import com.blockendcall.repository.ReportRepository;
@@ -73,8 +72,9 @@ public class StatsService {
     }
 
     public List<LeaderboardEntry> getLeaderboard(int limit) {
+        int boundedLimit = Math.max(1, Math.min(limit, 50));
         List<User> users = userRepository.findAll(
-                PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "reputationScore"))).getContent();
+                PageRequest.of(0, boundedLimit, Sort.by(Sort.Direction.DESC, "reputationScore"))).getContent();
 
         AtomicInteger rank = new AtomicInteger(1);
         return users.stream()
@@ -95,7 +95,8 @@ public class StatsService {
             case "MONTHLY": since = LocalDateTime.now().minusDays(30); break;
             default:        since = LocalDateTime.now().minusDays(7); break;
         }
-        return blockedNumberRepository.findTopByPeriod(since, PageRequest.of(0, Math.min(limit, 50)))
+        int boundedLimit = Math.max(1, Math.min(limit, 50));
+        return blockedNumberRepository.findTopByPeriod(since, PageRequest.of(0, boundedLimit))
                 .stream()
                 .map(BlockedNumberResponse::from)
                 .collect(Collectors.toList());
@@ -143,8 +144,7 @@ public class StatsService {
         long totalReports = base.getTotalReports();
         long totalConfirmed = base.getTotalConfirmed();
 
-        long totalFalsePositives = blockedNumberRepository.findAll().stream()
-                .mapToLong(BlockedNumber::getFalsePositiveCount).sum();
+        long totalFalsePositives = blockedNumberRepository.sumFalsePositiveCount();
         double falsePositiveRate = totalReports > 0
                 ? Math.round((double) totalFalsePositives / totalReports * 10000.0) / 100.0
                 : 0.0;
