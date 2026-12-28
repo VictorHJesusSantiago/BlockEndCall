@@ -29,7 +29,7 @@
 ---
 
 [![Java](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
 [![Android](https://img.shields.io/badge/Android-SDK%2029--34-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com/)
@@ -122,7 +122,7 @@
 <details>
 <summary>▶️ <strong>Clique para expandir / recolher esta seção</strong></summary>
 
-O **BlockEndCall** é uma plataforma de duas camadas para defesa colaborativa contra chamadas de spam. Uma **API REST Spring Boot 3.2.5** mantém o banco compartilhado de reputação de números de telefone, e um **cliente Android nativo** escrito em Java se registra como aplicativo de triagem de chamadas do dispositivo, de modo que toda chamada recebida é verificada contra esse banco antes de o telefone tocar.
+O **BlockEndCall** é uma plataforma de duas camadas para defesa colaborativa contra chamadas de spam. Uma **API REST Spring Boot 4.2.0** mantém o banco compartilhado de reputação de números de telefone, e um **cliente Android nativo** escrito em Java se registra como aplicativo de triagem de chamadas do dispositivo, de modo que toda chamada recebida é verificada contra esse banco antes de o telefone tocar.
 
 A ideia econômica por trás do projeto é simples. Bloquear um número de spam é barato para uma pessoa e caro para uma população inteira, a menos que o custo seja compartilhado. Quando um usuário denuncia um número através de `POST /api/v1/numbers/report`, o backend incrementa um contador de denúncias na linha de `blocked_numbers`. Assim que o contador atinge o limiar configurado, `app.report.threshold` (padrão **5**), o número passa a `confirmed = true`, e a partir desse momento todo dispositivo com o aplicativo o rejeita silenciosamente. O incômodo de uma pessoa vira proteção de todos.
 
@@ -264,12 +264,12 @@ flowchart LR
 <tr>
 <td rowspan="5"><strong>🌐 Backend</strong></td>
 <td>Spring Boot</td>
-<td>3.2.5</td>
+<td>4.2.0</td>
 <td>Starter pai, autoconfiguração, Tomcat embutido na porta 8080</td>
 </tr>
 <tr>
 <td>Spring Web MVC</td>
-<td>3.2.5</td>
+<td>4.2.0</td>
 <td><code>spring-boot-starter-web</code>, 13 controllers REST</td>
 </tr>
 <tr>
@@ -279,7 +279,7 @@ flowchart LR
 </tr>
 <tr>
 <td>Spring Data JPA</td>
-<td>3.2.5</td>
+<td>4.2.0</td>
 <td>18 repositórios, Hibernate com <code>ddl-auto: validate</code></td>
 </tr>
 <tr>
@@ -317,7 +317,7 @@ flowchart LR
 <tr>
 <td rowspan="2"><strong>📖 Documentação</strong></td>
 <td>springdoc-openapi</td>
-<td>2.5.0</td>
+<td>3.2.1</td>
 <td>Documento OpenAPI 3 em <code>/v3/api-docs</code></td>
 </tr>
 <tr>
@@ -438,8 +438,8 @@ BlockEndCall/
 ├── 📂 .github/workflows/
 │   └── 📄 backend-ci.yml                 # Teste (PG + Redis reais) → empacota → build docker
 │
-├── 📂 backend/                           # ☕ API REST Spring Boot 3.2.5
-│   ├── 📄 pom.xml                        # Java 17, jjwt 0.12.5, springdoc 2.5.0
+├── 📂 backend/                           # ☕ API REST Spring Boot 4.2.0
+│   ├── 📄 pom.xml                        # Java 17, jjwt 0.12.5, springdoc 3.2.1
 │   ├── 📄 Dockerfile                     # Multi-estágio temurin:17-jdk → temurin:17-jre
 │   │
 │   └── 📂 src/
@@ -1011,7 +1011,7 @@ erDiagram
 | Chave | Padrão | Significado |
 |-------|--------|-------------|
 | `app.report.threshold` | `5` | Denúncias necessárias para confirmar um número automaticamente |
-| `security.jwt.secret` | literal Base64, sobrescrito por `JWT_SECRET` | Chave de assinatura HMAC |
+| `security.jwt.secret` | Obrigatorio em `JWT_SECRET`, sem valor padrao | Chave HMAC; minimo de 32 bytes apos Base64 |
 | `security.jwt.expiration` | `86400000` | Vida útil do token em milissegundos |
 | `spring.cache.redis.time-to-live` | `300000` | TTL padrão de cache em milissegundos |
 | `spring.jpa.hibernate.ddl-auto` | `validate` | O esquema pertence ao Flyway, não ao Hibernate |
@@ -1207,19 +1207,14 @@ stateDiagram-v2
 > [!WARNING]
 > Os itens abaixo são propriedades reais do código atual. Leia antes de implantar este projeto em qualquer ambiente público.
 
-| Limitação | Risco | Caminho de mitigação |
-|-----------|-------|----------------------|
-| 🔓 **Segredo JWT padrão versionado** | O `application.yml` traz uma chave HMAC literal, repetida no `docker-compose.yml`. Qualquer pessoa pode forjar tokens válidos contra uma instalação padrão | Exigir `JWT_SECRET` sem fallback e falhar rápido quando ausente |
-| 🔑 **Senha de banco padrão versionada** | `blockendcall123` aparece em `application.yml`, `docker-compose.yml` e no workflow de CI | Migrar para Docker secrets ou um gerenciador externo de segredos |
-| 🌐 **Tráfego em texto claro no Android** | `android:usesCleartextTraffic="true"` no manifesto permite HTTP simples | Restringir com um network security config que só permita texto claro para o host do emulador |
-| 🗝️ **JWT em SharedPreferences simples** | `SessionManager` usa preferências `MODE_PRIVATE`. Em um aparelho com root o token é legível | Usar `EncryptedSharedPreferences`, a dependência `security-crypto` já está declarada |
-| 📞 **Números trafegam sem autenticação** | `/api/v1/numbers/check/**` é público, então cada chamada triada revela um número a um endpoint não autenticado | Exigir chave de API ou token de dispositivo para consultas de triagem |
-| 🧮 **Rate limit por instância e por IP** | O contador vive em um `ConcurrentHashMap` local, então N réplicas permitem N vezes o orçamento, e o NAT agrupa usuários | Mover a janela deslizante para o Redis e chavear por chave de API |
-| 🧷 **Sem bloqueio de conta nem limite de login** | `/api/v1/auth/**` está fora do rate limit, então a adivinhação de senha é irrestrita | Estender `RateLimitFilter` aos caminhos de autenticação e adicionar bloqueio por tentativas falhas |
-| 🕰️ **Sem revogação de token** | Um JWT roubado permanece válido por até 24 horas, o logout é apenas do lado do cliente | Introduzir refresh tokens ou uma denylist apoiada em Redis |
-| 🚫 **Sem configuração de CORS** | A cadeia de filtros nunca chama `.cors(...)`, então clientes de navegador ficam em terreno indefinido | Declarar um `CorsConfigurationSource` explícito com lista de origens conhecidas |
-| 🧨 **Importação CSV confia na entrada** | `importFromCsv` marca cada linha importada como confirmada e é limitada apenas pelo papel de admin | Adicionar limites de tamanho, modo de simulação e uma entrada de auditoria por lote |
-| 📜 **Chaves de API armazenadas em claro** | `user_api_keys.key_value` guarda a chave bruta de 64 caracteres | Armazenar apenas um hash e exibir o texto puro uma única vez na criação |
+| Limitação | Risco | Mitigação atual ou trabalho restante |
+|-----------|-------|---------------------------------------|
+| 🔐 **Credenciais já expostas no histórico do repositório** | Versões anteriores expunham a chave JWT padrão e a senha do banco; instalações existentes podem continuar usando esses valores | Os padrões foram removidos. Troque as credenciais de cada instalação existente e invalide tokens assinados com a chave antiga. |
+| 🪝 **DNS rebinding em webhooks ainda é possível** | O host é verificado no cadastro, mas o DNS pode mudar antes de uma entrega futura | Redirecionamentos estão desativados e há timeout; restrinja a saída de rede ou fixe o IP resolvido na camada de transporte. |
+| 🧮 **Rate limit por instância e IP remoto** | Réplicas têm contadores separados; proxies podem agrupar ou identificar incorretamente clientes | Os buckets em memória têm limite e rotas de autenticação/consulta são limitadas. Use gateway ou Redis compartilhado em múltiplas instâncias. |
+| 📞 **Consultas de número são públicas** | Qualquer cliente pode enviar um telefone para consulta sem conta | Mantenha TLS, evite registrar caminhos de requisição e defina retenção adequada; autenticação por dispositivo não está implementada. |
+| 🗝️ **Token de sessão em preferências privadas do app** | O token fica no sandbox Android, mas pode ser lido em aparelho comprometido/com root | O backup Android foi desativado; use armazenamento criptografado se o modelo de ameaça exigir. |
+| 🔑 **Ciclo de vida de chaves de API incompleto** | As chaves ficam em texto puro no banco e nenhum filtro de autenticação por chave as consome | Armazene hashes e implemente a verificação antes de usar chaves de API para autorização. |
 
 ---
 
@@ -1271,34 +1266,35 @@ cd android
 
 ```bash
 # --- Caminho A: stack completa com Docker Compose (recomendado) ---
+# Copie .env.example para .env, defina DB_PASS e REDIS_PASS exclusivos,
+# e gere JWT_SECRET com 32 bytes aleatorios codificados em Base64.
+cp .env.example .env
+openssl rand -base64 32
 docker compose up -d
-# API:      http://localhost:8080
-# Swagger:  http://localhost:8080/swagger-ui.html
-# Saúde:    http://localhost:8080/actuator/health
-# Postgres: localhost:5432  (banco/usuário blockendcall, senha blockendcall123)
-# Redis:    localhost:6379
-
+# API, Swagger e saude ficam em 127.0.0.1 por padrao.
+# Postgres e Redis so publicam portas no localhost; credenciais vem de .env.
 docker compose logs -f backend    # acompanha os logs da API
 docker compose down               # para, mantendo os volumes nomeados
 docker compose down -v            # para e apaga postgres_data + redis_data
 
 # --- Caminho B: rodar a API no host ---
-# PostgreSQL 16 e Redis 7 precisam estar acessíveis em localhost
-cd backend
-mvn spring-boot:run
-
-# Sobrescreva os padrões versionados antes de expor qualquer coisa
-export JWT_SECRET="$(openssl rand -hex 32 | base64)"
+# PostgreSQL 16 e Redis 7 precisam estar acessiveis em localhost.
+# Gere uma chave nova e uma senha unica de banco para esta execucao local.
+export JWT_SECRET="$(openssl rand -base64 32)"
 export DB_USER=blockendcall
-export DB_PASS=troque-me
+export DB_PASS="$(openssl rand -base64 32)"
 export REDIS_HOST=localhost
+export REDIS_PASS=
+cd backend
 mvn spring-boot:run
 
 # --- Caminho C: cliente Android ---
 cd android
 ./gradlew installDebug
 # A build de debug aponta para http://10.0.2.2:8080/, o alias do emulador para o host.
-# Para um aparelho físico, edite BASE_URL em app/build.gradle com o IP da sua máquina na LAN.
+# Para aparelho físico em uma LAN confiável, defina API_BIND_ADDRESS=0.0.0.0 em .env
+# e ajuste BASE_URL em app/build.gradle para o IP LAN da máquina host.
+# Debug usa HTTP sem criptografia; não exponha essa configuração em redes não confiáveis.
 ```
 
 **Checklist da primeira execução**
@@ -1332,10 +1328,10 @@ cd android
 |--------|-------|--------------|
 | `groupId` / `artifactId` | `com.blockendcall` / `blockendcall-backend` | `backend/pom.xml` |
 | Versão do backend | `1.0.0` | `backend/pom.xml` |
-| Parent Spring Boot | `3.2.5` | `backend/pom.xml` |
+| Parent Spring Boot | `4.2.0` | `backend/pom.xml` |
 | `java.version` | `17` | `backend/pom.xml` |
 | `jjwt.version` | `0.12.5` | `backend/pom.xml` |
-| Versão do springdoc | `2.5.0` | `backend/pom.xml` |
+| Versão do springdoc | `3.2.1` | `backend/pom.xml` |
 | Porta do servidor | `8080` | `application.yml` |
 | Limiar de denúncias | `5` | `application.yml` |
 | `namespace` / `applicationId` | `com.blockendcall.android` | `android/app/build.gradle` |
@@ -1599,7 +1595,7 @@ adb shell pm dump com.blockendcall.android | grep -A 10 "runtime permissions"
 
 *Uma denúncia protege todo mundo*
 
-[![Spring](https://img.shields.io/badge/Movido%20por-Spring%20Boot%203.2-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring](https://img.shields.io/badge/Movido%20por-Spring%20Boot%204.2-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Java](https://img.shields.io/badge/Escrito%20em-Java%2017-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
 [![Postgres](https://img.shields.io/badge/Dados-PostgreSQL%2016-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Cache-Redis%207-DC382D?style=flat-square&logo=redis&logoColor=white)](https://redis.io/)
