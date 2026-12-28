@@ -1,11 +1,14 @@
 spring:
   application:
     name: blockendcall-backend
+  http:
+    converters:
+      preferred-json-mapper: jackson2
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/blockendcall
-    username: ${DB_USER:blockendcall}
-    password: ${DB_PASS:blockendcall123}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/blockendcall}
+    username: ${DB_USER}
+    password: ${DB_PASS}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -42,7 +45,7 @@ server:
 
 security:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    secret: ${JWT_SECRET}
     expiration: 86400000
 
 app:
