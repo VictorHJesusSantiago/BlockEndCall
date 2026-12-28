@@ -39,6 +39,9 @@ public interface BlockedNumberRepository extends JpaRepository<BlockedNumber, Lo
     @Query("SELECT COALESCE(SUM(b.reportCount), 0) FROM BlockedNumber b")
     long sumAllReports();
 
+    @Query("SELECT COALESCE(SUM(b.falsePositiveCount), 0) FROM BlockedNumber b")
+    long sumFalsePositiveCount();
+
     @Query("SELECT COUNT(b) FROM BlockedNumber b WHERE b.confirmed = true")
     long countConfirmed();
 
