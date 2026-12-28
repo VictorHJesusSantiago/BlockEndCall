@@ -26,7 +26,7 @@ jobs:
         env:
           POSTGRES_DB: blockendcall_test
           POSTGRES_USER: blockendcall
-          POSTGRES_PASSWORD: blockendcall123
+          POSTGRES_PASSWORD: blockendcall-ci-only
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready
@@ -59,6 +59,9 @@ jobs:
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/blockendcall_test
           SPRING_DATA_REDIS_HOST: localhost
+          DB_USER: blockendcall
+          DB_PASS: blockendcall-ci-only
+          JWT_SECRET: dGVzdC1vbmx5LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24tYmxvY2tlbmRjYWxs
 
       - name: Run tests
         working-directory: backend
@@ -66,6 +69,9 @@ jobs:
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/blockendcall_test
           SPRING_DATA_REDIS_HOST: localhost
+          DB_USER: blockendcall
+          DB_PASS: blockendcall-ci-only
+          JWT_SECRET: dGVzdC1vbmx5LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24tYmxvY2tlbmRjYWxs
 
       - name: Build JAR
         working-directory: backend
