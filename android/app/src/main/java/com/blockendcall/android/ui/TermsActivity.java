@@ -33,15 +33,20 @@ public class TermsActivity extends AppCompatActivity {
     @Override public boolean onSupportNavigateUp() { onBackPressed(); return true; }
 
     private void acceptTerms() {
-        ApiClient.getInstance(this).getApi().acceptTerms().enqueue(new Callback<ApiResponse<Void>>() {
+        ApiClient.getInstance(this).getApi().acceptTerms(java.util.Map.of("accepted", true))
+                .enqueue(new Callback<ApiResponse<Void>>() {
             @Override
             public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> response) {
-                Toast.makeText(TermsActivity.this, "Termos aceitos!", Toast.LENGTH_SHORT).show();
-                finish();
+                if (response.isSuccessful() && response.body() != null && response.body().isSuccess()) {
+                    Toast.makeText(TermsActivity.this, "Termos aceitos!", Toast.LENGTH_SHORT).show();
+                    finish();
+                } else {
+                    Toast.makeText(TermsActivity.this, "Nao foi possivel registrar o aceite", Toast.LENGTH_SHORT).show();
+                }
             }
             @Override
             public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                finish();
+                Toast.makeText(TermsActivity.this, "Falha de conexao com o servidor", Toast.LENGTH_SHORT).show();
             }
         });
     }

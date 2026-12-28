@@ -104,7 +104,7 @@ public interface BlockedNumberApi {
     Call<ApiResponse<Void>> deleteAccount(@Body Map<String, Object> body);
 
     @POST("api/v1/users/me/terms")
-    Call<ApiResponse<Void>> acceptTerms();
+    Call<ApiResponse<Void>> acceptTerms(@Body Map<String, Boolean> body);
 
     @GET("api/v1/users/me/personal-whitelist")
     Call<ApiResponse<List<PersonalListEntry>>> getPersonalWhitelist();
@@ -161,6 +161,9 @@ public interface BlockedNumberApi {
 
     @POST("api/v1/admin/users/suspend")
     Call<ApiResponse<Void>> adminSuspendUser(@Body Map<String, Object> body);
+
+    @POST("api/v1/admin/users/unsuspend")
+    Call<ApiResponse<Void>> adminUnsuspendUser(@Body Map<String, Long> body);
 
     @POST("api/v1/admin/users/promote")
     Call<ApiResponse<Void>> adminPromoteUser(@Body Map<String, Object> body);
